@@ -121,6 +121,7 @@
 		"auto_update_queue_size",
 		"remote_files_section",
 		"remote_uploads_bucket",
+		"remote_uploads_endpoint",
 		"remote_link_expiry",
 		"region_name",
 		"column_break_51",
@@ -668,6 +669,12 @@
 			"fieldname": "remote_uploads_bucket",
 			"fieldtype": "Data",
 			"label": "Uploads Bucket Name"
+		},
+		{
+			"description": "Leave empty for Amazon S3",
+			"fieldname": "remote_uploads_endpoint",
+			"fieldtype": "Data",
+			"label": "Uploads Endpoint URL"
 		},
 		{
 			"fieldname": "remote_link_expiry",

@@ -16,14 +16,17 @@ from press.press.doctype.root_domain.root_domain import RootDomain
 def create_test_root_domain(
 	name: str,
 	default_cluster: str = "Default",
+	dns_provider: str = "AWS Route 53",
 ):
 	root_domain = frappe.get_doc(
 		{
 			"doctype": "Root Domain",
 			"name": name,
 			"default_cluster": default_cluster,
+			"dns_provider": dns_provider,
 			"aws_access_key_id": "a",
 			"aws_secret_access_key": "b",
+			"hetzner_api_token": "token",
 		}
 	).insert(ignore_if_duplicate=True)
 	root_domain.reload()

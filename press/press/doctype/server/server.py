@@ -627,6 +627,10 @@ class BaseServer(Document, TagHelpers):
 			if domain.generic_dns_provider:
 				return
 
+			if domain.dns_provider == "Hetzner":
+				self.create_hetzner_dns_record(domain)
+				return
+
 			client = boto3.client(
 				"route53",
 				aws_access_key_id=domain.aws_access_key_id,
@@ -656,6 +660,13 @@ class BaseServer(Document, TagHelpers):
 			)
 		except Exception:
 			log_error("Route 53 Record Creation Error", domain=domain.name, server=self.name)
+
+	def create_hetzner_dns_record(self, domain):
+		ttl = 3600 if self.doctype == "Proxy Server" else 300
+		try:
+			domain.upsert_hetzner_record(self.name, "A", self.ip or self.private_ip, ttl)
+		except Exception:
+			log_error("Hetzner DNS Record Error", domain=domain.name, server=self.name)
 
 	def add_to_public_groups(self):
 		groups_table = frappe.qb.DocType("Release Group")
