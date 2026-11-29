@@ -74,16 +74,29 @@ def poll_file_statuses():
 		"Press Settings", "Press Settings", "offsite_backups_secret_access_key"
 	)
 	default_region = frappe.db.get_single_value("Press Settings", "backup_region")
+	backups_bucket = frappe.db.get_single_value("Press Settings", "aws_s3_bucket")
+	backups_region = default_region
+	backups_endpoint = None
+	if backups_bucket:
+		backups_endpoint = frappe.db.get_value("Backup Bucket", backups_bucket, "endpoint_url")
+	if backups_endpoint:
+		backups_region = frappe.db.get_value("Backup Bucket", backups_bucket, "region")
+	uploads_region = default_region
+	uploads_endpoint = frappe.db.get_single_value("Press Settings", "remote_uploads_endpoint")
+	if uploads_endpoint:
+		uploads_region = frappe.db.get_single_value("Press Settings", "region_name")
 	buckets = [
 		{
-			"name": frappe.db.get_single_value("Press Settings", "aws_s3_bucket"),
-			"region": default_region,
+			"name": backups_bucket,
+			"region": backups_region,
+			"endpoint_url": backups_endpoint or None,
 			"access_key_id": aws_access_key,
 			"secret_access_key": aws_secret_key,
 		},
 		{
 			"name": frappe.db.get_single_value("Press Settings", "remote_uploads_bucket"),
-			"region": default_region,
+			"region": uploads_region,
+			"endpoint_url": uploads_endpoint or None,
 			"access_key_id": frappe.db.get_single_value("Press Settings", "remote_access_key_id"),
 			"secret_access_key": get_decrypted_password(
 				"Press Settings", "Press Settings", "remote_secret_access_key"
@@ -91,11 +104,12 @@ def poll_file_statuses():
 		},
 	]
 
-	for b in frappe.get_all("Backup Bucket", ["bucket_name", "region"]):
+	for b in frappe.get_all("Backup Bucket", ["bucket_name", "region", "endpoint_url"]):
 		buckets.append(
 			{
 				"name": b["bucket_name"],
 				"region": b["region"],
+				"endpoint_url": b["endpoint_url"] or None,
 				"access_key_id": aws_access_key,
 				"secret_access_key": aws_secret_key,
 			}
@@ -120,6 +134,7 @@ def poll_file_statuses_from_bucket(bucket):
 		aws_access_key_id=bucket["access_key_id"],
 		aws_secret_access_key=bucket["secret_access_key"],
 		region_name=bucket["region"],
+		endpoint_url=bucket.get("endpoint_url"),
 	)
 
 	available_files = set()
@@ -281,6 +296,7 @@ class RemoteFile(Document):
 
 		region = frappe.db.get_single_value("Press Settings", "backup_region")
 		endpoint_url = None
+		uploads_endpoint = frappe.db.get_single_value("Press Settings", "remote_uploads_endpoint")
 
 		if frappe.db.exists("Backup Bucket", self.bucket):
 			backup_bucket: BackupBucket = frappe.get_doc("Backup Bucket", self.bucket)
@@ -290,6 +306,11 @@ class RemoteFile(Document):
 			else:
 				region = backup_bucket.region
 				endpoint_url = backup_bucket.endpoint_url or endpoint_url
+		elif uploads_endpoint and self.bucket == frappe.db.get_single_value(
+			"Press Settings", "remote_uploads_bucket"
+		):
+			region = frappe.db.get_single_value("Press Settings", "region_name")
+			endpoint_url = uploads_endpoint
 
 		return client(
 			"s3",
@@ -417,9 +438,16 @@ def delete_s3_files(buckets):
 
 	press_settings = frappe.get_single("Press Settings")
 	for bucket_name in buckets:
-		endpoint_url = (
-			frappe.db.get_value("Backup Bucket", bucket_name, "endpoint_url") or "https://s3.amazonaws.com"
-		)
+		endpoint_url = None
+		region = None
+		if frappe.db.exists("Backup Bucket", bucket_name):
+			endpoint_url = frappe.db.get_value("Backup Bucket", bucket_name, "endpoint_url")
+			if endpoint_url:
+				region = frappe.db.get_value("Backup Bucket", bucket_name, "region") or None
+		elif press_settings.remote_uploads_endpoint and bucket_name == press_settings.remote_uploads_bucket:
+			endpoint_url = press_settings.remote_uploads_endpoint
+			region = press_settings.region_name or None
+		endpoint_url = endpoint_url or "https://s3.amazonaws.com"
 		if "s3.me-south-1.amazonaws.com" in endpoint_url:
 			continue
 
@@ -430,6 +458,7 @@ def delete_s3_files(buckets):
 				"offsite_backups_secret_access_key", raise_exception=False
 			),
 			endpoint_url=endpoint_url,
+			region_name=region,
 		)
 		bucket = s3.Bucket(bucket_name)
 		for objects in chunk([{"Key": x} for x in buckets[bucket_name]], 1000):

@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import subprocess
+import tempfile
 import time
 from contextlib import suppress
 from datetime import datetime
@@ -603,6 +604,9 @@ class LetsEncrypt(BaseCA):
 
 	def _obtain_wildcard(self):
 		domain = frappe.get_doc("Root Domain", self.domain[2:])
+		if domain.dns_provider == "Hetzner":
+			self._run_with_hetzner_plugin(domain)
+			return
 		environment = os.environ.copy()
 		environment.update(
 			{
@@ -617,6 +621,9 @@ class LetsEncrypt(BaseCA):
 	def _obtain_naked_with_dns(self):
 		domain = frappe.get_all("Root Domain", pluck="name", limit=1)[0]
 		domain = frappe.get_doc("Root Domain", domain)
+		if domain.dns_provider == "Hetzner":
+			self._run_with_hetzner_plugin(domain)
+			return
 		environment = os.environ.copy()
 		environment.update(
 			{
@@ -631,11 +638,26 @@ class LetsEncrypt(BaseCA):
 			os.mkdir(self.webroot_directory)
 		self.run(self._certbot_command())
 
-	def _certbot_command(self):
-		if self.wildcard or frappe.conf.developer_mode:
-			plugin = "--dns-route53"
-		else:
-			plugin = f"--webroot --webroot-path {self.webroot_directory}"
+	def _run_with_hetzner_plugin(self, domain):
+		# A new file for each run, mode 600, deleted when certbot ends
+		fd, credentials_file = tempfile.mkstemp(dir=self.directory, suffix=".ini")
+		try:
+			with os.fdopen(fd, "w") as f:
+				f.write(f"dns_hetzner_cloud_api_token = {domain.get_password('hetzner_api_token')}\n")
+			plugin = (
+				"--authenticator dns-hetzner-cloud"
+				f" --dns-hetzner-cloud-credentials {shlex.quote(credentials_file)}"
+			)
+			self.run(self._certbot_command(plugin))
+		finally:
+			os.remove(credentials_file)
+
+	def _certbot_command(self, plugin=None):
+		if not plugin:
+			if self.wildcard or frappe.conf.developer_mode:
+				plugin = "--dns-route53"
+			else:
+				plugin = f"--webroot --webroot-path {self.webroot_directory}"
 
 		staging = "--staging" if self.staging else ""
 		force_renewal = "--keep" if frappe.conf.developer_mode else "--force-renewal"

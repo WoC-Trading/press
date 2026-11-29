@@ -14,7 +14,8 @@
 		"dns_provider",
 		"aws_access_key_id",
 		"aws_secret_access_key",
-		"aws_region"
+		"aws_region",
+		"hetzner_api_token"
 	],
 	"fields": [
 		{
@@ -24,7 +25,7 @@
 			"in_list_view": 1,
 			"in_standard_filter": 1,
 			"label": "DNS Provider",
-			"options": "AWS Route 53\nGeneric",
+			"options": "AWS Route 53\nHetzner\nGeneric",
 			"reqd": 1
 		},
 		{ "fieldname": "column_break_4", "fieldtype": "Column Break" },
@@ -70,6 +71,12 @@
 			"fieldname": "aws_region",
 			"fieldtype": "Data",
 			"label": "AWS Region"
+		},
+		{
+			"depends_on": "eval:doc.dns_provider=='Hetzner'",
+			"fieldname": "hetzner_api_token",
+			"fieldtype": "Password",
+			"label": "Hetzner API Token"
 		}
 	],
 	"index_web_pages_for_search": 1,
@@ -105,7 +112,7 @@
 			"link_fieldname": "domain"
 		}
 	],
-	"modified": "2026-11-18 12:00:00.000000",
+	"modified": "2026-11-24 13:30:00.000000",
 	"modified_by": "Administrator",
 	"module": "Press",
 	"name": "Root Domain",

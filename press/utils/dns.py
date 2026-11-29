@@ -74,6 +74,10 @@ def _change_dns_record(method: str, domain: RootDomain, proxy_server: str, recor
 	if domain.generic_dns_provider:
 		return
 
+	if domain.dns_provider == "Hetzner":
+		_change_hetzner_dns_record(method, domain, proxy_server, record_name)
+		return
+
 	client = boto3.client(
 		"route53",
 		aws_access_key_id=domain.aws_access_key_id,
@@ -115,6 +119,16 @@ def _change_dns_record(method: str, domain: RootDomain, proxy_server: str, recor
 			site=record_name,
 			proxy_server=proxy_server,
 		)
+
+
+def _change_hetzner_dns_record(method: str, domain: RootDomain, proxy_server: str, record_name: str | None):
+	try:
+		if method == "DELETE":
+			domain.delete_hetzner_record(record_name, "CNAME", proxy_server)
+		else:
+			domain.upsert_hetzner_record(record_name, "CNAME", proxy_server, 600)
+	except Exception:
+		log_error("Hetzner DNS Record Error", domain=domain.name, site=record_name, proxy_server=proxy_server)
 
 
 def _find_cname_record(client, hosted_zone: str, record_name: str, target: str) -> dict | None:
