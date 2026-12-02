@@ -6,6 +6,7 @@ from frappe.model.document import Document
 
 from press.api.site import _new
 from press.press.doctype.site.site import Site, prepare_site
+from press.utils import validate_subdomain
 
 
 class SiteReplication(Document):
@@ -30,9 +31,11 @@ class SiteReplication(Document):
 
 	def validate(self):
 		self.validate_duplicate()
-		self.validate_site_name()
 		# `after_insert` only logs a failed copy, so refuse here, where the operator sees it.
 		Site("Site", self.site).validate_backup_access()
+		# After the copy starts, the new site exists, so the name check would refuse a later save
+		if self.is_new():
+			self.validate_site_name()
 
 	def validate_duplicate(self):
 		# check for already running site replication
@@ -45,13 +48,11 @@ class SiteReplication(Document):
 			frappe.throw(f"Site Replication for {self.site} is already running.")
 
 	def validate_site_name(self):
-		# check if there is an non-archived site with same name
-		domain = frappe.get_doc("Site", self.site).domain
-		new_sitename = self.subdomain + "." + domain
-		sites = frappe.get_all("Site", dict(status=["!=", "Archived"], name=new_sitename), pluck="name")
-
-		if sites:
-			frappe.throw(f"Site {self.new_site} already exists. Please choose another subdomain.")
+		# The same rules as a new site from the dashboard, on the domain that prepare_site uses
+		validate_subdomain(self.subdomain)
+		domain = frappe.db.get_single_value("Press Settings", "domain")
+		if Site.exists(self.subdomain, domain):
+			frappe.throw(f"{self.subdomain}.{domain} is not available. Please choose another subdomain.")
 
 	def after_insert(self):
 		self.status = "Running"
@@ -83,5 +84,5 @@ def update_from_site():
 			"Pending": "Running",
 			"Installing": "Running",
 		}
-		replication.status = site_status[site_doc.status]
+		replication.status = site_status.get(site_doc.status, "Failure")
 		replication.save()
