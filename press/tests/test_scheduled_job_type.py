@@ -1,10 +1,13 @@
 # Copyright (c) 2026, Frappe and Contributors
 # See license.txt
 
+from inspect import signature
 from unittest.mock import patch
 
 import frappe
+from frappe.core.doctype.scheduled_job_type.scheduled_job_type import run_scheduled_job
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils.background_jobs import enqueue as frappe_enqueue
 
 from press.overrides import PressScheduledJobType
 
@@ -27,6 +30,20 @@ class TestPressScheduledJobType(FrappeTestCase):
 		self.assertTrue(self.get_job_type(POLL_PENDING_JOBS).enqueue(force=True))
 
 		self.assertTrue(enqueue.call_args.kwargs["at_front"])
+
+	@patch.object(PressScheduledJobType, "is_job_in_queue", return_value=False)
+	@patch("press.overrides.enqueue")
+	def test_poll_pending_jobs_sends_only_arguments_that_frappes_run_scheduled_job_accepts(self, enqueue, _):
+		self.get_job_type(POLL_PENDING_JOBS).enqueue(force=True)
+
+		enqueue_options = signature(frappe_enqueue).parameters
+		job_arguments = {}
+		for name, value in enqueue.call_args.kwargs.items():
+			if name not in enqueue_options:
+				job_arguments[name] = value
+		# The worker calls run_scheduled_job(**job_arguments): bind raises TypeError where it would fail
+		bound = signature(run_scheduled_job).bind(**job_arguments)
+		self.assertEqual(bound.arguments["job_type"], POLL_PENDING_JOBS)
 
 	@patch.object(PressScheduledJobType, "is_job_in_queue", return_value=True)
 	@patch("press.overrides.enqueue")
