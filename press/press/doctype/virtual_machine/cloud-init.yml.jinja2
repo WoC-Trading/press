@@ -31,8 +31,6 @@ runcmd:
     netplan apply
 {% endif %}
 
-- mkdir /etc/ssh/auth_principals
-- curl https://cloud.frappe.io/files/ca.pub > /etc/ssh/ca.pub && chmod 644 /etc/ssh/ca.pub
 - su - frappe -c "cd /home/frappe/agent && env/bin/agent setup config --name {{ server.name }} --workers 2"
 - su - frappe -c "cd /home/frappe/agent && env/bin/agent setup authentication --password {{ agent_password }}"
 - su - frappe -c "htpasswd -Bbc /home/frappe/agent/nginx/monitoring.htpasswd frappe {{ monitoring_password }}"
@@ -104,18 +102,6 @@ write_files:
 - path: /etc/filebeat/filebeat.yml
   content: |
     {{ filebeat_config | indent(4) }}
-
-- path: /etc/ssh/auth_principals/frappe
-  defer: true
-  content: |
-    all-servers
-    {{ server.name }}
-
-- path: /etc/ssh/sshd_config
-  append: true
-  content: |
-    TrustedUserCAKeys /etc/ssh/ca.pub
-    AuthorizedPrincipalsFile /etc/ssh/auth_principals/%u
 
 {% if server.doctype == 'Database Server' or is_unified_server %}
 - path: /etc/mysql/conf.d/frappe.cnf
