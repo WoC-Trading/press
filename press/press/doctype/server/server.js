@@ -355,6 +355,13 @@ frappe.ui.form.on('Server', {
 				__('Setup'),
 			],
 			[
+				__('Install Build Server Egress Probe'),
+				'install_build_server_egress_probe',
+				true,
+				frm.doc.is_server_setup,
+				__('Setup'),
+			],
+			[
 				__('Uninstall Wazuh Agent'),
 				'uninstall_wazuh_agent',
 				true,
@@ -371,6 +378,20 @@ frappe.ui.form.on('Server', {
 			[
 				__('Remove Fail2ban'),
 				'remove_fail2ban',
+				true,
+				frm.doc.is_server_setup,
+				__('Setup'),
+			],
+			[
+				__('Setup IP Blocklist'),
+				'setup_ip_blocklist',
+				true,
+				frm.doc.is_server_setup,
+				__('Setup'),
+			],
+			[
+				__('Remove IP Blocklist'),
+				'remove_ip_blocklist',
 				true,
 				frm.doc.is_server_setup,
 				__('Setup'),
@@ -544,24 +565,26 @@ frappe.ui.form.on('Server', {
 			)
 			if (!frm.doc.has_data_volume) {
 				frm.add_custom_button(
-					__('Increase Agent Volume'),
+					__('Reset Agent Volume'),
 					() => {
 						const dialog = new frappe.ui.Dialog({
-							title: __('Increase Agent Volume'),
+							title: __('Reset Agent Volume'),
 							fields: [
 								{
-									fieldtype: 'Int',
-									label: __('Size To Add (GB)'),
-									description: __('Add space to the agent volume'),
+									fieldtype: 'Float',
+									label: __('Size (GB)'),
+									description: __(
+										'New size of the agent volume. To grow it, the agent keeps running. To shrink it, the agent stops for a few seconds.',
+									),
 									fieldname: 'size',
-									default: 2,
+									default: 5,
 									reqd: 1,
 								},
 							],
 						})
 
-						dialog.set_primary_action(__('Increase Agent Volume'), (args) => {
-							frm.call('increase_agent_volume', args).then(() => {
+						dialog.set_primary_action(__('Reset Agent Volume'), (args) => {
+							frm.call('reset_agent_volume', args).then(() => {
 								dialog.hide()
 								frm.refresh()
 							})
