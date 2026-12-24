@@ -39,12 +39,14 @@ class PressRole(Document):
 		allow_bench_creation: DF.Check
 		allow_billing: DF.Check
 		allow_contribution: DF.Check
+		allow_creation_on_servers: DF.Check
 		allow_customer: DF.Check
 		allow_dashboard: DF.Check
 		allow_leads: DF.Check
 		allow_partner: DF.Check
 		allow_server_creation: DF.Check
 		allow_site_creation: DF.Check
+		allow_troubleshoot: DF.Check
 		allow_webhook_configuration: DF.Check
 		repositories: DF.Table[PressRoleRepository]
 		resources: DF.Table[PressRoleResource]
@@ -71,9 +73,11 @@ class PressRole(Document):
 		"allow_server_creation",
 		"allow_site_creation",
 		"allow_local_payment",
+		"allow_troubleshoot",
 		"allow_webhook_configuration",
 		"repositories",
 		"resources",
+		"allow_creation_on_servers",
 		"team",
 		"title",
 		"users",
@@ -99,7 +103,9 @@ class PressRole(Document):
 		"allow_partner",
 		"allow_server_creation",
 		"allow_site_creation",
+		"allow_troubleshoot",
 		"allow_webhook_configuration",
+		"allow_creation_on_servers",
 		"title",
 	)
 

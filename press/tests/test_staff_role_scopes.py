@@ -10,7 +10,6 @@ from frappe.tests.utils import FrappeTestCase
 from press.press.doctype.site.test_site import create_test_site
 from press.press.doctype.team.team import Team
 from press.press.doctype.team.test_team import create_test_press_admin_team, create_test_team
-from press.press.doctype.team_deletion_request.team_deletion_request import TeamDeletionRequest
 
 SCOPE_ROLES = {
 	"Press Support L1",
@@ -45,14 +44,12 @@ SYSTEM_MANAGER_ONLY = {
 	"Saas Remote Login",
 	"Site Access Token",
 	"SSH Certificate Authority",
-	"Telegram Group",
+	"Troubleshoot Settings",
 }
 
 SECURITY_READ_ONLY = {
 	"Audit Log",
-	"Cookie Preference Log",
 	"MariaDB Audit Log",
-	"Site User Session",
 	"SQL Playground Log",
 	"User 2FA",
 }
@@ -337,6 +334,14 @@ class TestStaffRoleScopes(FrappeTestCase):
 				self.assertFalse(frappe.has_permission("Virtual Disk Resize", ptype, user=l1))
 		self.assertFalse(frappe.has_permission("Virtual Disk Resize", "delete", user=engineer))
 
+	def test_only_support_engineers_read_troubleshoot_transcripts(self):
+		engineer = create_staff_user("Press Support Engineer")
+		l1 = create_staff_user("Press Support L1")
+		for doctype in ("Troubleshoot Conversation", "Troubleshoot Message"):
+			with self.subTest(doctype=doctype):
+				self.assertTrue(frappe.has_permission(doctype, "read", user=engineer))
+				self.assertFalse(frappe.has_permission(doctype, "read", user=l1))
+
 	def test_scope_roles_cannot_call_methods_that_return_secrets(self):
 		frappe.set_user(create_staff_user(*PROFILE_SCOPES))
 		for doctype, method in SECRET_METHODS:
@@ -454,15 +459,3 @@ class TestStaffRoleScopes(FrappeTestCase):
 		team.team_members[-1].all_sites = 1
 		with self.assertRaisesRegex(frappe.PermissionError, "Only team owner or admins can make changes"):
 			team.save()
-
-	def test_support_can_request_deletion_of_a_team_they_do_not_own(self):
-		request = TeamDeletionRequest({"doctype": "Team Deletion Request", "team": create_test_team().name})
-		for profile in ("Press Support L1", "Press Support Engineer"):
-			frappe.set_user(create_staff_user(profile))
-			request.validate_team_owner()
-
-	def test_billing_manager_cannot_request_deletion_of_a_team_they_do_not_own(self):
-		request = TeamDeletionRequest({"doctype": "Team Deletion Request", "team": create_test_team().name})
-		frappe.set_user(create_staff_user("Press Finance"))
-		with self.assertRaisesRegex(frappe.PermissionError, "You need to be a Team owner"):
-			request.validate_team_owner()

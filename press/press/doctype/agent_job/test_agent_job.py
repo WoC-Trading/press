@@ -22,6 +22,7 @@ from press.press.doctype.agent_job.agent_job import (
 	AgentJob,
 	cancel_job_from_dashboard,
 	fail_old_jobs,
+	get_undelivered_jobs_for_server,
 	lock_doc_updated_by_job,
 	update_job,
 	update_step,
@@ -328,6 +329,30 @@ class TestAgentJob(FrappeTestCase):
 		fail_old_jobs()
 
 		self.assertEqual(frappe.db.get_value("Agent Job", job.name, "status"), "Delivery Failure")
+
+	def test_fail_old_jobs_leaves_finished_jobs_that_were_never_delivered_alone(self):
+		# The agent refused these with a 4xx, so they finished without a job_id
+		failed = create_test_agent_job(status="Failure", job_id=0)
+		succeeded = create_test_agent_job(status="Success", job_id=0)
+		self._make_old(failed.name)
+		self._make_old(succeeded.name)
+
+		fail_old_jobs()
+
+		self.assertEqual(frappe.db.get_value("Agent Job", failed.name, "status"), "Failure")
+		self.assertEqual(frappe.db.get_value("Agent Job", succeeded.name, "status"), "Success")
+
+	def test_retry_skips_undelivered_jobs_that_fail_old_jobs_gives_up_on(self):
+		recent = create_test_agent_job()
+		old = create_test_agent_job(server=recent.server)
+		for job in (recent, old):
+			frappe.db.set_value("Agent Job", job.name, "retry_count", 1, update_modified=False)
+		self._make_old(old.name)
+		server = frappe._dict(server=recent.server, server_type="Server")
+
+		jobs = get_undelivered_jobs_for_server(server, [recent.job_type])
+
+		self.assertEqual(jobs[(recent.server, "Server")], [recent.name])
 
 	def test_no_duplicate_undelivered_job(self):
 		site = create_test_site()
@@ -654,6 +679,55 @@ class TestAgentJobNotifications(FrappeTestCase):
 			}
 		)
 
+	DISK_FULL_TRACEBACK = (
+		"redis.exceptions.ResponseError: MISCONF Errors writing to the AOF file: No space left on device"
+	)
+
+	@patch.object(AgentJob, "enqueue_http_request", new=Mock())
+	def test_disk_full_on_dedicated_server_links_the_disk_chart(self):
+		job = self.restore_job(public=False)
+
+		details = get_details(job, "", "")
+
+		self.assertTrue(details["is_actionable"])
+		self.assertEqual(details["title"], "Server disk full")
+		self.assertIn(f"/dashboard/servers/{job.server}/analytics", details["message"])
+		self.assertEqual(details["assistance_url"], DOC_URLS[JobErr.DISK_FULL])
+
+	@patch.object(AgentJob, "enqueue_http_request", new=Mock())
+	def test_disk_full_on_public_server_is_not_actionable(self):
+		details = get_details(self.restore_job(public=True), "", "")
+
+		self.assertFalse(details["is_actionable"])
+
+	@patch.object(AgentJob, "enqueue_http_request", new=Mock())
+	def test_disk_full_in_lowercase_from_docker_on_dedicated_server_is_actionable(self):
+		job = self.restore_job(public=False)
+		job.traceback = ""
+		job.output = (
+			"docker: failed to register layer: write /home/frappe/frappe-bench/apps/frappe/setup.py:"
+			" no space left on device"
+		)
+
+		details = get_details(job, "", "")
+
+		self.assertTrue(details["is_actionable"])
+		self.assertEqual(details["title"], "Server disk full")
+
+	def restore_job(self, public: bool) -> AgentJob:
+		site = create_test_site()
+		frappe.db.set_value("Server", site.server, "public", public)
+		return frappe.get_doc(
+			{
+				"doctype": "Agent Job",
+				"job_type": "Restore Site",
+				"site": site.name,
+				"server_type": "Server",
+				"server": site.server,
+				"traceback": self.DISK_FULL_TRACEBACK,
+			}
+		)
+
 	def site_with_app(
 		self, app_name: str, owned_by_site_team: bool = True, newer_release: bool = False
 	) -> tuple[str, str]:
@@ -754,6 +828,24 @@ class TestAgentJobNotifications(FrappeTestCase):
 			'  File "/home/frappe/frappe-bench/apps/frappe/frappe/migrate.py", line 120, in run\n'
 			'  File "/home/frappe/frappe-bench/apps/frappe/frappe/database/database.py", line 230, in sql\n'
 			"pymysql.err.OperationalError: (2013, 'Lost connection')",
+		)
+
+		details = get_details(job, "", "")
+
+		self.assertFalse(details["is_actionable"])
+		self.assertEqual(details["title"], "Site Migrate")
+
+	@patch.object(AgentJob, "enqueue_http_request", new=Mock())
+	def test_timed_out_update_does_not_blame_an_app_that_printed_a_warning(self):
+		site, bench = self.site_with_app("dummy_app")
+		job = self.update_job(
+			site,
+			bench,
+			"rq.timeouts.JobTimeoutException: Task exceeded maximum timeout value (14400 seconds)",
+		)
+		job.output = (
+			"/home/frappe/frappe-bench/apps/dummy_app/dummy_app/hooks.py:3: DeprecationWarning: old\n"
+			"Executing dummy_app.patches.fix_rates"
 		)
 
 		details = get_details(job, "", "")

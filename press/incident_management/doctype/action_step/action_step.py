@@ -15,6 +15,7 @@ class ActionStep(Document):
 		from frappe.types import DF
 
 		attempt: DF.Int
+		finished_at: DF.Datetime | None
 		is_waiting: DF.Check
 		job: DF.DynamicLink | None
 		job_type: DF.Link | None
@@ -24,7 +25,7 @@ class ActionStep(Document):
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data
-		status: DF.Literal["Pending", "Running", "Success", "Failure"]
+		status: DF.Literal["Pending", "Running", "Success", "Failure", "Skipped"]
 		step_name: DF.Data | None
 	# end: auto-generated types
 

@@ -98,6 +98,8 @@ const props = withDefaults(
 		allow_server_creation?: number
 		allow_site_creation?: number
 		allow_webhook_configuration?: number
+		allow_troubleshoot?: number
+		allow_creation_on_servers?: number
 		allow_dashboard?: number
 		allow_customer?: number
 		allow_leads?: number
@@ -117,6 +119,8 @@ const props = withDefaults(
 		allow_server_creation: 0,
 		allow_site_creation: 0,
 		allow_webhook_configuration: 0,
+		allow_troubleshoot: 1,
+		allow_creation_on_servers: 0,
 		allow_dashboard: 0,
 		allow_customer: 0,
 		allow_leads: 0,
@@ -136,7 +140,8 @@ const permissionsImportant = [
 	},
 ]
 
-const permissionsGeneral = [
+// Troubleshoot shows only to teams that can use it
+const permissionsGeneral = computed(() => [
 	{
 		key: 'allow_server_creation',
 		label: 'Create Servers',
@@ -148,6 +153,10 @@ const permissionsGeneral = [
 	{
 		key: 'allow_bench_creation',
 		label: 'Create Release Groups',
+	},
+	{
+		key: 'allow_creation_on_servers',
+		label: 'Create On Dedicated Servers',
 	},
 	{
 		key: 'allow_apps',
@@ -165,7 +174,10 @@ const permissionsGeneral = [
 		key: 'allow_partner',
 		label: 'Partner Management',
 	},
-]
+	...(team?.doc?.can_use_troubleshoot
+		? [{ key: 'allow_troubleshoot', label: 'Troubleshoot' }]
+		: []),
+])
 
 // Repositories come from the team's GitHub Installations, which need the team flag
 const permissionsResources = computed(() => [
